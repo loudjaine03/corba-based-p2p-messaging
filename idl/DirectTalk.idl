@@ -1,0 +1,61 @@
+/*
+ * DirectTalk CORBA interface definition.
+ *
+ * Every peer service exports ONE object implementing PeerService.
+ * Other peers obtain its object reference (IOR) through UDP discovery
+ * (or by pasting it manually) and then call these operations directly.
+ * There is no central server: each peer is both a CORBA client and server.
+ *
+ * Compile with JacORB:  idl -d ../backend/src/main/java DirectTalk.idl
+ * (generated sources are already committed under backend/src/main/java/DirectTalkIDL)
+ */
+module DirectTalkIDL {
+
+    /* Public description of a peer. peerId is derived from publicKey
+       (first 16 bytes of SHA-256, hex), so it cannot be forged. */
+    struct PeerInfo {
+        string    peerId;
+        string    username;
+        string    publicKey;   // Base64 X25519 public key (end-to-end encryption)
+        string    ior;         // Stringified CORBA object reference of this peer
+        long long timestamp;   // Sender clock, epoch millis
+    };
+
+    /* A message exactly as it travels on the wire: already end-to-end
+       encrypted by the sender. The receiving peer service is the only
+       party able to decrypt it. */
+    struct WireMessage {
+        string    messageId;   // UUID, used for de-duplication / replay protection
+        string    senderId;
+        string    recipientId;
+        long long timestamp;   // epoch millis
+        string    nonce;       // Base64, 12 bytes (AES-GCM IV)
+        string    ciphertext;  // Base64, AES-256-GCM ciphertext + 16-byte tag
+    };
+
+    enum PeerStatus { ONLINE, AWAY, OFFLINE };
+
+    exception InvalidMessage { string reason; };
+    exception NotAuthorized  { string reason; };
+
+    interface PeerService {
+        /* Who are you? */
+        PeerInfo getPeerInfo();
+
+        /* Introduce myself and receive your identity in return.
+           Both sides pin each other's public key (trust on first use). */
+        PeerInfo handshake(in PeerInfo caller) raises (NotAuthorized, InvalidMessage);
+
+        /* Deliver one encrypted message. Returns true when the recipient
+           has stored it (delivery acknowledgement). Duplicate messageIds
+           are acknowledged again but not stored twice. */
+        boolean sendMessage(in WireMessage msg) raises (InvalidMessage, NotAuthorized);
+
+        /* Presence notification (e.g. OFFLINE sent on shutdown). Oneway: the
+           caller does not wait for an answer. */
+        oneway void notifyPeerStatus(in string peerId, in PeerStatus status);
+
+        /* Liveness check used by the heartbeat thread. */
+        boolean ping();
+    };
+};

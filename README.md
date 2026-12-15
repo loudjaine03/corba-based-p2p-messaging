@@ -1,4 +1,5 @@
 # DirectTalk: Secure Decentralized P2P Messaging (CORBA + MongoDB)
+BENSALEM Loudjaine
 
 DirectTalk is a chat application with **no central server**. Every user runs their own
 **peer service** (Java, JacORB CORBA, local MongoDB) and a **web UI** (React + TypeScript)
